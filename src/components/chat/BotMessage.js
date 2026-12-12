@@ -75,6 +75,45 @@ export default function BotMessage({ message, onPrompt, onOpenProduct, onAddProd
         </motion.div>
       )}
 
+      {structured.comparison && (
+        <div
+          className="overflow-x-auto rounded-xl border border-black/10 bg-white"
+          tabIndex={0}
+          role="region"
+          aria-label="Selected product specifications"
+        >
+          <table className="w-full text-left text-xs text-[#433f38]">
+            <caption className="sr-only">Product comparison</caption>
+            <thead className="bg-[#f5eee5]">
+              <tr>
+                <th scope="col" className="p-2">
+                  Feature
+                </th>
+                {structured.comparison.titles.map((title, i) => (
+                  <th key={i} scope="col" className="min-w-24 p-2 align-top">
+                    {title}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {structured.comparison.rows.map((row) => (
+                <tr key={row.label} className="border-t border-black/5">
+                  <th scope="row" className="p-2 font-medium">
+                    {row.label}
+                  </th>
+                  {row.values.map((value, i) => (
+                    <td key={i} className="p-2 tabular-nums">
+                      {value}
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+
       {recommendation?.reason && (
         <motion.div
           variants={item}

@@ -47,9 +47,21 @@ export function saveMessages(messages) {
   }
 }
 
-// Only the last few turns go to the server, to save tokens and bandwidth.
-export const buildHistory = (messages) =>
-  messages.slice(-6).map((msg) => ({
+// Keep the final card order. Never use old prices or specifications as evidence.
+export function buildHistory(messages) {
+  const reset = messages.findLastIndex((m) => m.structured?.outcome === "reset");
+  const turns = messages.slice(reset + 1).filter((m) => !m.structured?.greeting);
+  const latest = turns.findLast((m) => m.type === "bot" && m.structured?.search);
+  const recent = turns.slice(-6);
+  if (latest && !recent.includes(latest)) recent.unshift(latest);
+  return recent.map((msg) => ({
     role: msg.type === "user" ? "user" : "assistant",
     content: msg.type === "user" ? msg.text : msg.structured?.response?.summary || "",
+    ...(msg === latest
+      ? {
+          search: msg.structured.search,
+          picks: (msg.products || []).slice(0, 4).map(({ _id, sku }) => ({ _id, sku })),
+        }
+      : {}),
   }));
+}

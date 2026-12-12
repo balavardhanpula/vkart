@@ -111,6 +111,78 @@ describe("AIChatAssistant Component", () => {
     expect(screen.getByRole("button", { name: /send message/i })).toBeDisabled();
   });
 
+  test("sends only ordered variant references and search filters, then renders the live comparison", async () => {
+    const search = { query: "phone", maxPrice: 29999 };
+    const picks = [
+      { _id: "b", sku: "blue" },
+      { _id: "a", sku: "white" },
+    ];
+    sessionStorage.setItem(
+      "vkart_chat_history",
+      JSON.stringify([
+        { type: "bot", structured: { greeting: "Hi" } },
+        {
+          type: "bot",
+          structured: { search, response: { summary: "Two matches" } },
+          products: picks.map((p) => ({ ...p, title: p.sku, price: 10, stock: 1 })),
+        },
+      ])
+    );
+    axios.post.mockResolvedValueOnce({
+      data: {
+        structured: {
+          response: { summary: "Live results" },
+          comparison: {
+            titles: ["Blue", "White"],
+            rows: [
+              { label: "Price", values: ["₹23,000", "₹24,000"] },
+              { label: "Storage", values: ["128 GB", "Unknown"] },
+            ],
+          },
+        },
+        products: [],
+      },
+    });
+    renderAssistant();
+    fireEvent.change(screen.getByPlaceholderText(/ask anything about products/i), {
+      target: { value: "Compare both" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /send message/i }));
+    expect(await screen.findByRole("table", { name: "Product comparison" })).toHaveTextContent(
+      "₹23,000"
+    );
+    expect(screen.getByRole("cell", { name: "Unknown" })).toBeInTheDocument();
+    expect(axios.post.mock.calls[0][1].history).toEqual([
+      { role: "assistant", content: "Two matches", search, picks },
+    ]);
+  });
+
+  test("clears the remembered picks and budget after a conversation reset", async () => {
+    sessionStorage.setItem(
+      "vkart_chat_history",
+      JSON.stringify([
+        {
+          type: "bot",
+          structured: {
+            search: { query: "laptop", maxPrice: 60000 },
+            response: { summary: "Laptop" },
+          },
+        },
+        { type: "bot", structured: { outcome: "reset", response: { summary: "Start again" } } },
+      ])
+    );
+    axios.post.mockResolvedValueOnce({
+      data: { structured: { response: { summary: "Fresh search" } }, products: [] },
+    });
+    renderAssistant();
+    fireEvent.change(screen.getByPlaceholderText(/ask anything about products/i), {
+      target: { value: "phones" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /send message/i }));
+    await screen.findByText("Fresh search");
+    expect(axios.post.mock.calls[0][1].history).toEqual([]);
+  });
+
   test("sends a message and renders the mocked API response", async () => {
     axios.post.mockResolvedValueOnce({
       data: {
