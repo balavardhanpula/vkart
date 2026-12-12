@@ -44,6 +44,13 @@ export default function ProductSuggestion({ product, isTopPick, onOpen, onAdd })
           {product.brand ? `${product.brand} · ` : ""}
           {product.category || "VKart"}
         </p>
+        {product.options && (
+          <p className="mt-0.5 text-xs text-[#5f5b52]">
+            {Object.entries(product.options)
+              .map(([key, value]) => key + ": " + value)
+              .join(" · ")}
+          </p>
+        )}
         {product.reason && !isTopPick && (
           <p className="mt-0.5 line-clamp-2 text-[10px] leading-snug text-[#5f5b52]">
             {product.reason}

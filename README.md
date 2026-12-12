@@ -46,7 +46,7 @@ flowchart LR
 
 1. **Intent:** one model call turns the chat into a standalone query plus validated filters (category, brand, price, RAM, battery).
 2. **Retrieve:** Atlas `$vectorSearch` (with the filters inside the search) and `$text` keyword search run in parallel and are fused with Reciprocal Rank Fusion. If one side fails, the other still answers.
-3. **Rerank and answer:** the top 10 are reranked into at most 4 picks with a reason for each; invalid model output falls back to the fused order. If the filters leave nothing, they are relaxed and the answer says so.
+3. **Rerank and answer:** Gemini selects up to four candidates and relevant specification keys. The backend checks the selected variants against live stock and sale prices again, then builds the explanations from catalog values. An empty selection asks the shopper before changing constraints.
 4. **Measure:** `npm run catalog:eval` in the backend runs 24 labelled queries and prints Recall@4 and MRR for keyword-only, vector-only and hybrid, so changes can be compared with numbers instead of opinions.
 
 Latest run (1 Nov 2026, 264 products, retrieval only, before the rerank step):

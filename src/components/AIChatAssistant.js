@@ -33,7 +33,8 @@ const AIChatAssistant = () => {
 
   const openProduct = (product) => {
     dispatch(closeChat());
-    navigate(`/products/${product.slug}`);
+    const variant = product.sku ? `?variant=${encodeURIComponent(product.sku)}` : "";
+    navigate(`/products/${product.slug}${variant}`);
   };
 
   const addProduct = (e, product) => {

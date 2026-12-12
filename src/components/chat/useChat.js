@@ -39,15 +39,15 @@ export default function useChat(chatPrompt) {
   };
 
   // Phase two of an answer: the model's picks and reasons for the search results.
-  // Returns null when the model is slow or fails, so the caller can show the search results.
+  // An empty final answer supersedes the initial pool, which may now be out of stock.
   const fetchRanking = async (token) => {
     try {
       const { data } = await axios.post("/api/ai/chat/rank", { token }, { timeout: 30000 });
-      if (data?.reranked && Array.isArray(data.products) && data.products.length) return data;
+      if (data?.structured?.response && Array.isArray(data.products)) return data;
     } catch {
-      /* fall back to the search results */
+      /* The first pass has not been revalidated. */
     }
-    return null;
+    return FAILURE;
   };
 
   const sendMessage = async (raw) => {
@@ -75,12 +75,8 @@ export default function useChat(chatPrompt) {
       // Wait for the model's picks and show one final answer (search results if they don't come back)
       if (rank?.token) {
         setLoadingText("Our AI is picking the best matches for you…");
-        const ranked = await fetchRanking(rank.token);
-        appendBotMessage(
-          ranked
-            ? { structured: ranked.structured, products: ranked.products }
-            : { structured, products }
-        );
+        const { structured: finalAnswer, products: finalProducts } = await fetchRanking(rank.token);
+        appendBotMessage({ structured: finalAnswer, products: finalProducts });
       } else {
         appendBotMessage({ structured, products });
       }

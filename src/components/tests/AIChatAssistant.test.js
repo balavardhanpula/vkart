@@ -1,6 +1,6 @@
 import React from "react";
 import { render, screen, fireEvent, waitFor, act } from "@testing-library/react";
-import { MemoryRouter } from "react-router-dom";
+import { MemoryRouter, useLocation } from "react-router-dom";
 import { Provider } from "react-redux";
 import { configureStore } from "@reduxjs/toolkit";
 import "@testing-library/jest-dom";
@@ -48,6 +48,11 @@ jest.mock("framer-motion", () => {
 // Placeholder rank token: the widget passes it through unchanged
 const RANK_TOKEN = "test-rank-token";
 
+function CurrentProductLink() {
+  const location = useLocation();
+  return <output data-testid="chat-link">{location.pathname + location.search}</output>;
+}
+
 describe("AIChatAssistant Component", () => {
   let store;
 
@@ -72,6 +77,7 @@ describe("AIChatAssistant Component", () => {
       <Provider store={store}>
         <MemoryRouter initialEntries={[initialPath]}>
           <AIChatAssistant />
+          <CurrentProductLink />
         </MemoryRouter>
       </Provider>
     );
@@ -300,9 +306,10 @@ describe("AIChatAssistant Component", () => {
     expect(screen.queryByText(/our ai is picking/i)).not.toBeInTheDocument();
   });
 
-  test("shows the search results when the rank call fails", async () => {
-    axios.post
-      .mockResolvedValueOnce({
+  test.each(["failed", "empty"])(
+    "discards initial results when final ranking is %s",
+    async (mode) => {
+      axios.post.mockResolvedValueOnce({
         data: {
           structured: { response: { summary: "Here are the top matches.", points: [] } },
           products: [
@@ -318,19 +325,30 @@ describe("AIChatAssistant Component", () => {
           ],
           rank: { token: RANK_TOKEN },
         },
-      })
-      .mockRejectedValueOnce(new Error("busy"));
-    renderAssistant();
+      });
+      if (mode === "failed") axios.post.mockRejectedValueOnce(new Error("busy"));
+      else
+        axios.post.mockResolvedValueOnce({
+          data: {
+            structured: { response: { summary: "No eligible options" } },
+            products: [],
+            reranked: false,
+          },
+        });
+      renderAssistant();
 
-    fireEvent.change(screen.getByPlaceholderText(/ask anything about products/i), {
-      target: { value: "phone" },
-    });
-    fireEvent.click(screen.getByRole("button", { name: /send message/i }));
+      fireEvent.change(screen.getByPlaceholderText(/ask anything about products/i), {
+        target: { value: "phone" },
+      });
+      fireEvent.click(screen.getByRole("button", { name: /send message/i }));
 
-    expect(await screen.findByText("Phone A")).toBeInTheDocument();
-    expect(screen.getByText("Here are the top matches.")).toBeInTheDocument();
-    await waitFor(() => expect(screen.queryByText(/our ai is/i)).not.toBeInTheDocument());
-  });
+      expect(
+        await screen.findByText(mode === "failed" ? /trouble connecting/i : "No eligible options")
+      ).toBeInTheDocument();
+      expect(screen.queryByText("Phone A")).not.toBeInTheDocument();
+      await waitFor(() => expect(screen.queryByText(/our ai is/i)).not.toBeInTheDocument());
+    }
+  );
 
   test("sends multi-variant products to their page to pick a variant", async () => {
     axios.post.mockResolvedValueOnce({
@@ -342,6 +360,7 @@ describe("AIChatAssistant Component", () => {
             catalog: "v2",
             slug: "phone-x",
             sku: "PX-128",
+            options: { Storage: "128 GB" },
             variantCount: 3,
             title: "Phone X",
             price: 20000,
@@ -358,10 +377,12 @@ describe("AIChatAssistant Component", () => {
     });
     fireEvent.click(screen.getByRole("button", { name: /send message/i }));
     await screen.findByText("Phone X");
+    expect(screen.getByText("Storage: 128 GB")).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: /add phone x to bag/i }));
     expect(store.getState().cart).toHaveLength(0);
     expect(store.getState().ui.isChatOpen).toBe(false);
+    expect(screen.getByTestId("chat-link")).toHaveTextContent("/products/phone-x?variant=PX-128");
     expect(showToast).toHaveBeenCalledWith("Choose a variant to add it to your bag", "info");
   });
 
