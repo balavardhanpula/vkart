@@ -1,11 +1,20 @@
 import React from "react";
+import PickDetails from "./PickDetails";
 import { motion } from "framer-motion";
 import { ChevronRight, ShoppingCart, Sparkles } from "lucide-react";
 import { formatINR } from "../../utils/format";
 import { PLACEHOLDER_IMAGE } from "../../utils/placeholder";
 
 // One product the assistant suggests: tap to open it, or add it to the bag from the card.
-export default function ProductSuggestion({ product, isTopPick, onOpen, onAdd }) {
+export default function ProductSuggestion({
+  product,
+  isTopPick,
+  onOpen,
+  onAdd,
+  position,
+  onRelated,
+  busy,
+}) {
   return (
     <motion.div
       whileHover={{ scale: 1.01, y: -1 }}
@@ -34,7 +43,7 @@ export default function ProductSuggestion({ product, isTopPick, onOpen, onAdd })
           <h4 className="line-clamp-1 text-xs sm:text-sm font-bold text-[#1d1c19]">
             {product.title}
           </h4>
-          {isTopPick && (
+          {isTopPick && !product.advice && (
             <span className="flex shrink-0 items-center gap-0.5 rounded-full bg-[#a85d37] px-1.5 py-0.5 text-[8px] font-bold uppercase tracking-wider text-white">
               <Sparkles size={7} /> Top Pick
             </span>
@@ -66,6 +75,13 @@ export default function ProductSuggestion({ product, isTopPick, onOpen, onAdd })
             {product.stock > 0 ? "In stock" : "Out of stock"}
           </span>
         </div>
+        <PickDetails
+          advice={product.advice}
+          position={position}
+          category={product.category}
+          onRelated={onRelated}
+          busy={busy}
+        />
       </div>
 
       <div className="self-center flex flex-col items-center gap-1">

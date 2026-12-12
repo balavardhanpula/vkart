@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useDispatch } from "react-redux";
 import axios from "../axiosInstance";
+import { readRecent } from "../shop/recentlyViewed";
 import { clearChatPrompt } from "../../redux/uiSlice";
 import { buildHistory, loadMessages, saveMessages, withMessageId } from "./messages";
 
@@ -17,6 +18,8 @@ const FAILURE = {
 export default function useChat(chatPrompt) {
   const dispatch = useDispatch();
   const [messages, setMessages] = useState(loadMessages);
+  // Consent lasts for the mounted chat only. No product IDs or page history are transmitted.
+  const [personalize, setPersonalize] = useState(false);
   const [input, setInput] = useState("");
   const [isLoading, setIsLoading] = useState(false);
   const [loadingText, setLoadingText] = useState("");
@@ -63,7 +66,14 @@ export default function useChat(chatPrompt) {
     setCooldown(3); // keeps people from spamming the model
 
     try {
+      const preferences = personalize
+        ? readRecent()
+            .filter((p) => p.brand && p.category)
+            .slice(0, 4)
+            .map(({ brand, category }) => ({ brand, category }))
+        : [];
       const res = await axios.post("/api/ai/chat", {
+        ...(preferences.length ? { preferences } : {}),
         message: text,
         history,
         twoPhase: true,
@@ -71,6 +81,7 @@ export default function useChat(chatPrompt) {
         catalog: "v2",
       });
       const { structured, products, rank } = res.data;
+      if (structured?.outcome === "reset") setPersonalize(false);
 
       // Wait for the model's picks and show one final answer (search results if they don't come back)
       if (rank?.token) {
@@ -100,6 +111,8 @@ export default function useChat(chatPrompt) {
 
   return {
     messages,
+    personalize,
+    setPersonalize,
     input,
     setInput,
     isLoading,

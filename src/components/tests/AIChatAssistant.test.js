@@ -183,6 +183,100 @@ describe("AIChatAssistant Component", () => {
     expect(axios.post.mock.calls[0][1].history).toEqual([]);
   });
 
+  test.each(["default", "enabled", "disabled"])("keeps recent brands opt-in (%s)", async (mode) => {
+    localStorage.setItem(
+      "vkart:recently-viewed",
+      JSON.stringify([
+        { slug: "not-sent", title: "Private", brand: "Samsung", category: "mobiles", price: 123 },
+      ])
+    );
+    axios.post.mockResolvedValueOnce({
+      data: { structured: { outcome: "reset", response: { summary: "New chat" } }, products: [] },
+    });
+    renderAssistant();
+    const box = () => screen.getByRole("checkbox", { name: /recently viewed/i });
+    expect(box()).not.toBeChecked();
+    if (mode !== "default") fireEvent.click(box());
+    if (mode === "disabled") fireEvent.click(box());
+    fireEvent.change(screen.getByPlaceholderText(/ask anything about products/i), {
+      target: { value: "phone" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /send message/i }));
+    await screen.findByText("New chat");
+    const body = axios.post.mock.calls[0][1];
+    if (mode === "enabled")
+      expect(body.preferences).toEqual([{ brand: "Samsung", category: "mobiles" }]);
+    else expect(body).not.toHaveProperty("preferences");
+    expect(box()).not.toBeChecked();
+    localStorage.removeItem("vkart:recently-viewed");
+  });
+
+  test("shows the value explanation, verified feedback and conditional savings without opening the product", async () => {
+    axios.post.mockResolvedValueOnce({
+      data: {
+        structured: { response: { summary: "One match" } },
+        products: [
+          {
+            _id: "phone",
+            title: "Test phone",
+            slug: "phone",
+            stock: 1,
+            price: 7000,
+            thumbnail: "phone.jpg",
+            advice: {
+              badges: ["Best value"],
+              benefits: ["RAM 8 GB"],
+              tradeoffs: ["Lower storage"],
+              prime: "Eligible Prime members · ₹6,000",
+              sale: "Sale applied",
+              review: "4 verified reviews",
+              valueReason: "Highest RAM per rupee",
+            },
+          },
+        ],
+      },
+    });
+    renderAssistant();
+    fireEvent.change(screen.getByPlaceholderText(/ask anything about products/i), {
+      target: { value: "phones" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /send message/i }));
+    expect(await screen.findByText("Best value")).toBeInTheDocument();
+    fireEvent.click(screen.getByText(/why this pick & reviews/i));
+    expect(screen.getByText(/4 verified reviews/)).toBeVisible();
+    expect(screen.getByText(/Eligible Prime/)).toBeVisible();
+    expect(screen.getByText(/Highest RAM/)).toBeVisible();
+    expect(store.getState().ui.isChatOpen).toBe(true);
+  });
+  test("targets the selected card for related options without opening its product page", async () => {
+    sessionStorage.setItem(
+      "vkart_chat_history",
+      JSON.stringify([
+        {
+          type: "bot",
+          structured: { search: { query: "phones" }, response: { summary: "Phones" } },
+          products: ["A", "B"].map((title) => ({
+            _id: title,
+            sku: title,
+            title,
+            price: 500,
+            category: "mobiles",
+            advice: {},
+          })),
+        },
+      ])
+    );
+    axios.post.mockResolvedValueOnce({
+      data: { structured: { response: { summary: "Other phones" } }, products: [] },
+    });
+    renderAssistant();
+    fireEvent.click(screen.getByRole("button", { name: "Similar for option 2" }));
+    await screen.findByText("Other phones");
+    expect(axios.post.mock.calls[0][1].message).toBe("Show similar options to #2");
+    expect(screen.queryByRole("button", { name: "Similar for option 2" })).not.toBeInTheDocument();
+    expect(store.getState().ui.isChatOpen).toBe(true);
+  });
+
   test("sends a message and renders the mocked API response", async () => {
     axios.post.mockResolvedValueOnce({
       data: {

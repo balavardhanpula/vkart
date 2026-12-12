@@ -18,7 +18,14 @@ const promptFrom = (point) => point.replace(/^(Try|Or)\s*['"](.*)['"]\s*$/i, "$2
 
 // One answer from the assistant: greeting, summary with bullets, the reason for the top pick,
 // product cards, alternatives and a follow-up question.
-export default function BotMessage({ message, onPrompt, onOpenProduct, onAddProduct }) {
+export default function BotMessage({
+  message,
+  onPrompt,
+  onOpenProduct,
+  onAddProduct,
+  current,
+  busy,
+}) {
   const { structured, products } = message;
   if (!structured) return null;
   const { greeting, response, recommendation, alternatives, followUp } = structured;
@@ -133,6 +140,9 @@ export default function BotMessage({ message, onPrompt, onOpenProduct, onAddProd
             <ProductSuggestion
               key={product._id}
               product={product}
+              position={i + 1}
+              onRelated={current && structured.search ? onPrompt : undefined}
+              busy={busy}
               isTopPick={recommendation?.productIndex === i + 1}
               onOpen={onOpenProduct}
               onAdd={onAddProduct}
