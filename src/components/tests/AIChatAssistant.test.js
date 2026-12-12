@@ -7,10 +7,15 @@ import "@testing-library/jest-dom";
 import AIChatAssistant from "../AIChatAssistant";
 import axios from "../axiosInstance";
 import uiReducer, { openChat, askChat } from "../../redux/uiSlice";
-import cartReducer from "../../redux/cartSlice";
+import authReducer, { loginSuccess } from "../../redux/authSlice";
+import wishlistReducer from "../../redux/wishlistSlice";
+import cartReducer, { addToCart } from "../../redux/cartSlice";
 import { showToast } from "../../utils/toast";
 
 jest.mock("../axiosInstance");
+jest.mock("socket.io-client", () => ({
+  io: () => ({ on: jest.fn(), emit: jest.fn(), disconnect: jest.fn() }),
+}));
 jest.mock("../../utils/toast", () => ({ showToast: jest.fn() }));
 
 jest.mock("framer-motion", () => {
@@ -64,10 +69,11 @@ describe("AIChatAssistant Component", () => {
 
   beforeEach(() => {
     axios.post.mockReset();
+    axios.get.mockReset();
     showToast.mockClear();
     sessionStorage.clear();
     store = configureStore({
-      reducer: { ui: uiReducer, cart: cartReducer },
+      reducer: { ui: uiReducer, cart: cartReducer, auth: authReducer, wishlist: wishlistReducer },
     });
   });
 
@@ -393,7 +399,20 @@ describe("AIChatAssistant Component", () => {
       "/api/ai/chat",
       expect.objectContaining({ message: "yoga mat", twoPhase: true })
     );
+    axios.post.mockResolvedValue(
+      response({
+        _id: "aaaaaaaaaaaaaaaaaaaaaaaa",
+        slug: "yoga-mat",
+        title: "Yoga Mat",
+        sku: "BFT-MAT-1",
+        price: 2499,
+        choices: [{ sku: "BFT-MAT-1", price: 2499 }],
+      })
+    );
     fireEvent.click(screen.getByRole("button", { name: /add yoga mat to bag/i }));
+    expect(store.getState().cart).toHaveLength(0);
+    fireEvent.click(await screen.findByText("Confirm add to bag"));
+    await waitFor(() => expect(store.getState().cart).toHaveLength(1));
     expect(store.getState().cart[0]).toMatchObject({
       catalog: "v2",
       productId: "aaaaaaaaaaaaaaaaaaaaaaaa",
@@ -516,76 +535,188 @@ describe("AIChatAssistant Component", () => {
     }
   );
 
-  test("sends multi-variant products to their page to pick a variant", async () => {
-    axios.post.mockResolvedValueOnce({
-      data: {
-        structured: { response: { summary: "Here you go", points: [] } },
-        products: [
-          {
-            _id: "bbbbbbbbbbbbbbbbbbbbbbbb",
-            catalog: "v2",
-            slug: "phone-x",
-            sku: "PX-128",
-            options: { Storage: "128 GB" },
-            variantCount: 3,
-            title: "Phone X",
-            price: 20000,
-            thumbnail: "p.webp",
-            stock: 1,
-          },
-        ],
-      },
-    });
-    renderAssistant();
-
-    fireEvent.change(screen.getByPlaceholderText(/ask anything about products/i), {
-      target: { value: "phone" },
-    });
-    fireEvent.click(screen.getByRole("button", { name: /send message/i }));
-    await screen.findByText("Phone X");
-    expect(screen.getByText("Storage: 128 GB")).toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole("button", { name: /add phone x to bag/i }));
-    expect(store.getState().cart).toHaveLength(0);
-    expect(store.getState().ui.isChatOpen).toBe(false);
-    expect(screen.getByTestId("chat-link")).toHaveTextContent("/products/phone-x?variant=PX-128");
-    expect(showToast).toHaveBeenCalledWith("Choose a variant to add it to your bag", "info");
+  const product = {
+    _id: "123",
+    title: "Phone X",
+    slug: "phone-x",
+    sku: "PX-128",
+    price: 20000,
+    options: { Storage: "128GB" },
+    stock: 1,
+    thumbnail: "phone.webp",
+    category: "mobiles",
+    choices: [
+      { sku: "PX-128", options: { Storage: "128GB" }, price: 20000 },
+      { sku: "PX-256", options: { Storage: "256GB" }, price: 25000 },
+    ],
+  };
+  const response = (p) => ({
+    data: { structured: { response: { summary: "Phone details" } }, products: [p] },
   });
-
-  test("adds a recommended product to the cart without navigating", async () => {
-    axios.post.mockResolvedValueOnce({
-      data: {
-        structured: { response: { summary: "Here you go", points: [] } },
-        products: [
-          {
-            _id: "cccccccccccccccccccccccc",
-            catalog: "v2",
-            slug: "gaming-phone-x",
-            sku: "GPX-1",
-            variantCount: 1,
-            title: "Gaming Phone X",
-            price: 25000,
-            thumbnail: "x.png",
-            stock: 3,
-          },
-        ],
-      },
-    });
-    renderAssistant();
-
+  const seed = (products = [product]) =>
+    sessionStorage.setItem(
+      "vkart_chat_history",
+      JSON.stringify([{ type: "bot", structured: { response: { summary: "Picks" } }, products }])
+    );
+  const click = (name) => fireEvent.click(screen.getByRole("button", { name }));
+  const ask = (text) => {
     fireEvent.change(screen.getByPlaceholderText(/ask anything about products/i), {
-      target: { value: "gaming phone" },
+      target: { value: text },
     });
-    fireEvent.click(screen.getByRole("button", { name: /send message/i }));
-    await screen.findByText("Gaming Phone X");
-
-    fireEvent.click(screen.getByRole("button", { name: /add gaming phone x to bag/i }));
-
-    expect(store.getState().cart).toHaveLength(1);
-    expect(store.getState().ui.isChatOpen).toBe(true); // did not close/navigate
+    click(/send message/i);
+  };
+  test("chooses an exact variant, saves it, and adds the confirmed SKU once", async () => {
+    const plus = { ...product, sku: "PX-256", price: 25000, options: { Storage: "256GB" } };
+    seed();
+    axios.post.mockResolvedValueOnce(response(product)).mockResolvedValue(response(plus));
+    renderAssistant();
+    click(/add phone x to bag/i);
+    const select = await screen.findByRole("combobox");
+    fireEvent.change(select, { target: { value: plus.sku } });
+    await screen.findByText(/25,000 · In stock/);
+    click(/save to wishlist/i);
+    await screen.findByText("Saved to wishlist.");
+    expect(store.getState().wishlist[0].sku).toBe(plus.sku);
+    const add = screen.getByRole("button", { name: /confirm add/i });
+    fireEvent.click(add);
+    fireEvent.click(add);
+    await waitFor(() => expect(store.getState().cart).toHaveLength(1));
+    expect(store.getState().cart[0]).toMatchObject({
+      sku: plus.sku,
+      price: 25000,
+      quantity: 1,
+      selectedVariants: "256GB",
+    });
+    expect(store.getState().ui.isChatOpen).toBe(true);
     expect(showToast).toHaveBeenCalledWith("Added to cart", "success");
   });
-
+  test("requires reconfirmation on a changed price and blocks unavailable products", async () => {
+    seed();
+    axios.post
+      .mockResolvedValueOnce(response(product))
+      .mockResolvedValueOnce(response({ ...product, price: 21000 }))
+      .mockRejectedValueOnce(new Error("sold out"));
+    renderAssistant();
+    click(/add phone x to bag/i);
+    fireEvent.click(await screen.findByText("Confirm add to bag"));
+    await screen.findByText(/confirm again/i);
+    click(/confirm add/i);
+    await screen.findByText(/could not be verified/i);
+    expect(store.getState().cart).toHaveLength(0);
+  });
+  test("sends only the checked SKUs in selection order", async () => {
+    seed([product, { ...product, title: "Phone Y", slug: "phone-y", sku: "Y" }]);
+    axios.post.mockResolvedValueOnce({
+      data: {
+        structured: { response: { summary: "Selected variants" } },
+        products: [product, { ...product, sku: "Y" }],
+      },
+    });
+    renderAssistant();
+    fireEvent.click(screen.getByLabelText("Compare Phone Y"));
+    fireEvent.click(screen.getByLabelText("Compare Phone X"));
+    click(/compare selected/i);
+    await screen.findByText("Selected variants");
+    expect(axios.post).toHaveBeenCalledWith(
+      "/api/ai/chat/selection",
+      expect.objectContaining({
+        items: [
+          { slug: "phone-y", sku: "Y" },
+          { slug: "phone-x", sku: "PX-128" },
+        ],
+      })
+    );
+  });
+  test("anchors a product question to its URL variant", async () => {
+    axios.post.mockResolvedValueOnce(response(product));
+    renderAssistant(true, "/products/phone-x?variant=PX-128");
+    ask("Is it in stock?");
+    await screen.findByText("Phone details");
+    expect(axios.post).toHaveBeenCalledWith("/api/ai/chat/selection", {
+      items: [{ slug: "phone-x", sku: "PX-128" }],
+      question: "Is it in stock?",
+    });
+  });
+  test("validates PIN codes locally and handles unsupported and serviceable areas", async () => {
+    renderAssistant();
+    click("Delivery");
+    const pin = screen.getByLabelText("Delivery PIN code");
+    fireEvent.change(pin, { target: { value: "12" } });
+    click("Check delivery");
+    expect(axios.get).not.toHaveBeenCalled();
+    axios.get
+      .mockResolvedValueOnce({
+        data: { valid: true, serviceable: false, reason: "Outside service area" },
+      })
+      .mockResolvedValueOnce({
+        data: {
+          valid: true,
+          serviceable: true,
+          place: { area: "Vijayawada" },
+          days: { min: 2, max: 3 },
+        },
+      });
+    fireEvent.change(pin, { target: { value: "520001" } });
+    click("Check delivery");
+    await screen.findByText("Outside service area");
+    click("Check delivery");
+    await screen.findByText(/Vijayawada/);
+    expect(sessionStorage.getItem("vkart_chat_history")).not.toContain("520001");
+  });
+  test("uses the account orders endpoint only after sign-in and keeps orders out of chat history", async () => {
+    renderAssistant();
+    ask("Where is my order?");
+    await screen.findByText(/sign in to access orders/i);
+    expect(axios.get).not.toHaveBeenCalled();
+    axios.get.mockResolvedValueOnce({ data: { items: [{ orderId: "VK-101", stage: "SHIPPED" }] } });
+    act(() => store.dispatch(loginSuccess({ _id: "customer" })));
+    await screen.findByText("SHIPPED");
+    expect(axios.get).toHaveBeenCalledWith("/api/profile/orders/paged", { params: { limit: 8 } });
+    expect(sessionStorage.getItem("vkart_chat_history")).not.toContain("VK-101");
+    expect(axios.post).not.toHaveBeenCalled();
+  });
+  test("shows eligible coupons and minimum spend without applying a coupon", async () => {
+    store.dispatch(loginSuccess({ _id: "customer" }));
+    store.dispatch(
+      addToCart({ catalog: "v2", productId: "123", sku: "abc", price: 500, quantity: 1 })
+    );
+    axios.get.mockResolvedValueOnce({
+      data: {
+        coupons: [
+          { code: "SAVE", value: 10, type: "percent" },
+          { code: "WAIT", value: 100, type: "flat", minOrder: 1000 },
+        ],
+      },
+    });
+    axios.post.mockResolvedValueOnce({ data: { valid: true, discount: 50 } });
+    renderAssistant();
+    click("Coupons");
+    await screen.findByText(/Eligible · save/);
+    expect(screen.getByText(/to reach/)).toBeVisible();
+    expect(axios.post).toHaveBeenCalledWith("/api/coupons/validate", {
+      code: "SAVE",
+      subtotal: 500,
+    });
+  });
+  test("shows policies without Gemini and requires explicit support consent", async () => {
+    seed();
+    store.dispatch(loginSuccess({ _id: "customer" }));
+    renderAssistant();
+    ask("What is the refund policy?");
+    await screen.findByText(/5–7 business days/);
+    click(/Back to chat/);
+    click("Support");
+    expect(screen.getByLabelText("Note for support")).toHaveValue("Help with Phone X PX-128");
+    expect(axios.post).not.toHaveBeenCalled();
+    axios.post.mockResolvedValueOnce({ data: { conversation: { _id: "a", messages: [] } } });
+    click("Share note and open support");
+    await waitFor(() =>
+      expect(axios.post).toHaveBeenCalledWith(
+        "/api/support/conversations",
+        expect.objectContaining({ contextSummary: "Help with Phone X PX-128" })
+      )
+    );
+  });
   test("hides the floating launcher on the cart and checkout pages", () => {
     renderAssistant(false, "/cart");
     expect(

@@ -1,7 +1,8 @@
 import React from "react";
+import { useSelector } from "react-redux";
 import PickDetails from "./PickDetails";
 import { motion } from "framer-motion";
-import { ChevronRight, ShoppingCart, Sparkles } from "lucide-react";
+import { ChevronRight, ShoppingCart, Sparkles, Heart } from "lucide-react";
 import { formatINR } from "../../utils/format";
 import { PLACEHOLDER_IMAGE } from "../../utils/placeholder";
 
@@ -15,6 +16,7 @@ export default function ProductSuggestion({
   onRelated,
   busy,
 }) {
+  const saved = useSelector((s) => s.wishlist?.some((w) => w.slug === product.slug));
   return (
     <motion.div
       whileHover={{ scale: 1.01, y: -1 }}
@@ -92,6 +94,14 @@ export default function ProductSuggestion({
           aria-label={`Add ${product.title} to bag`}
         >
           <ShoppingCart size={12} />
+        </button>
+        <button
+          type="button"
+          aria-label={saved ? "Saved " + product.title : "Wishlist options for " + product.title}
+          onClick={(e) => onAdd(e, product)}
+          className="grid h-8 w-8 place-items-center rounded-full border border-black/10 text-[#884725]"
+        >
+          <Heart size={15} fill={saved ? "currentColor" : "none"} />
         </button>
         <ChevronRight size={12} className="text-[#aaa49a]" />
       </div>

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useDispatch } from "react-redux";
 import axios from "../axiosInstance";
+import { selection, shoppingTool } from "./shopping";
 import { readRecent } from "../shop/recentlyViewed";
 import { clearChatPrompt } from "../../redux/uiSlice";
 import { buildHistory, loadMessages, saveMessages, withMessageId } from "./messages";
@@ -15,11 +16,12 @@ const FAILURE = {
 };
 
 // The conversation: messages, sending a question, the model's two-phase answer, and the cooldown.
-export default function useChat(chatPrompt) {
+export default function useChat(chatPrompt, page) {
   const dispatch = useDispatch();
   const [messages, setMessages] = useState(loadMessages);
   // Consent lasts for the mounted chat only. No product IDs or page history are transmitted.
   const [personalize, setPersonalize] = useState(false);
+  const [tool, setTool] = useState(null);
   const [input, setInput] = useState("");
   const [isLoading, setIsLoading] = useState(false);
   const [loadingText, setLoadingText] = useState("");
@@ -53,10 +55,72 @@ export default function useChat(chatPrompt) {
     return FAILURE;
   };
 
+  const recent =
+    messages
+      .slice(messages.findLastIndex((m) => m.structured?.outcome === "reset") + 1)
+      .findLast((m) => m.products?.length || m.structured?.search)?.products || [];
+  const openTool = (name, pin) => setTool({ name, pin, product: page || recent[0] });
+  const useSelection = ({ structured, products }) => {
+    setTool(null);
+    appendBotMessage({ structured, products });
+  };
+  async function compare(products, question = "Compare selected variants") {
+    if (isLoading) return;
+    setIsLoading(true);
+    setLoadingText("Checking selected variants…");
+    try {
+      useSelection(await selection(products, question));
+    } catch {
+      appendBotMessage({
+        structured: {
+          response: { summary: "I couldn’t confirm those variants. Please refresh the selection." },
+        },
+      });
+    } finally {
+      setIsLoading(false);
+      setLoadingText("");
+    }
+  }
   const sendMessage = async (raw) => {
     const text = String(raw || "").trim();
     if (!text || cooldown > 0 || isLoading) return;
 
+    const name = shoppingTool(text);
+    if (name) {
+      setInput("");
+      openTool(name, text.match(/\b\d{5,7}\b/)?.[0]);
+      return;
+    }
+    if (
+      /\b(add (?:.{1,40} )?to (?:my )?(bag|cart)|wish ?list|save this|choose variant)\b/i.test(text)
+    ) {
+      setInput("");
+      const ordinal = text.match(/\b(first|second|third|fourth)\b/i)?.[1];
+      const position = ordinal
+        ? ["first", "second", "third", "fourth"].indexOf(ordinal.toLowerCase())
+        : 0;
+      const product = ordinal ? recent[position] : page || (recent.length === 1 ? recent[0] : null);
+      if (product) setTool({ name: "Product", product });
+      else
+        appendBotMessage({
+          structured: {
+            response: { summary: "Please select a product using the bag button on its card." },
+          },
+        });
+      return;
+    }
+    if (
+      page &&
+      /\b(this (?:product|item|model|variant|phone|laptop)|its (?:price|specs|battery|camera)|in stock|warranty|does it|is it|what is this|its storage|this one)\b/i.test(
+        text
+      ) &&
+      !/\b(compare|cheaper|similar|accessories)\b/i.test(text)
+    ) {
+      setInput("");
+      setMessages((prev) => [...prev, withMessageId({ type: "user", text })]);
+      await compare([page], text);
+      return;
+    }
     const history = buildHistory(messages);
     setInput("");
     scrollIntent.current = { type: "bottom", id: null };
@@ -111,6 +175,11 @@ export default function useChat(chatPrompt) {
 
   return {
     messages,
+    tool,
+    setTool,
+    openTool,
+    compare,
+    useSelection,
     personalize,
     setPersonalize,
     input,

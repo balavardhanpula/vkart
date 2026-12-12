@@ -23,9 +23,11 @@ export default function BotMessage({
   onPrompt,
   onOpenProduct,
   onAddProduct,
+  onCompare,
   current,
   busy,
 }) {
+  const [chosen, setChosen] = React.useState([]);
   const { structured, products } = message;
   if (!structured) return null;
   const { greeting, response, recommendation, alternatives, followUp } = structured;
@@ -137,17 +139,42 @@ export default function BotMessage({
       {products?.length > 0 && (
         <motion.div variants={item} className="pt-1 grid gap-2 sm:gap-2.5">
           {products.map((product, i) => (
-            <ProductSuggestion
-              key={product._id}
-              product={product}
-              position={i + 1}
-              onRelated={current && structured.search ? onPrompt : undefined}
-              busy={busy}
-              isTopPick={recommendation?.productIndex === i + 1}
-              onOpen={onOpenProduct}
-              onAdd={onAddProduct}
-            />
+            <div key={product._id + product.sku}>
+              {current && products.length > 1 && (
+                <label className="flex items-center gap-1.5 p-1 text-xs font-medium text-[#714326]">
+                  <input
+                    type="checkbox"
+                    className="accent-[#904c27]"
+                    checked={chosen.includes(i)}
+                    onChange={() =>
+                      setChosen((prev) =>
+                        prev.includes(i) ? prev.filter((n) => n !== i) : [...prev, i]
+                      )
+                    }
+                  />{" "}
+                  Compare {product.title}
+                </label>
+              )}
+              <ProductSuggestion
+                product={product}
+                position={i + 1}
+                onRelated={current && structured.search ? onPrompt : undefined}
+                busy={busy}
+                isTopPick={recommendation?.productIndex === i + 1}
+                onOpen={onOpenProduct}
+                onAdd={onAddProduct}
+              />
+            </div>
           ))}
+          {current && chosen.length > 1 && (
+            <button
+              disabled={busy}
+              className="rounded-xl bg-[#25221e] py-2 text-xs text-white"
+              onClick={() => onCompare(chosen.map((i) => products[i]))}
+            >
+              Compare selected ({chosen.length})
+            </button>
+          )}
         </motion.div>
       )}
 
