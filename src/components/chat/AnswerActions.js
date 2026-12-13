@@ -36,7 +36,7 @@ export function SearchFilters({ search, busy, onPrompt }) {
         <Pencil size={12} />
         {budget || "Set budget"}
       </button>
-      {[["budget", budget && "Any price"], ...chips].map(([key, label]) =>
+      {[["budget", budget && "Clear budget"], ...chips].map(([key, label]) =>
         label ? (
           <button
             className={chip}
@@ -46,7 +46,7 @@ export function SearchFilters({ search, busy, onPrompt }) {
             onClick={() => onPrompt("Remove " + key + " filter")}
           >
             {label}
-            {key !== "budget" && <X size={13} />}
+            <X size={13} />
           </button>
         ) : null
       )}
