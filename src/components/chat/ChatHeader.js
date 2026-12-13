@@ -1,32 +1,31 @@
 import React from "react";
-import { Sparkles, X } from "lucide-react";
-
-export default function ChatHeader({ onClose }) {
+import { Sparkles, History, SquarePen, X } from "lucide-react";
+export default function ChatHeader({ onClose, onNew, onHistory, historyOpen }) {
   return (
-    <div className="premium-assistant-header bg-[#fffdf8] px-4 py-3 sm:px-5 sm:py-3.5 flex justify-between items-center shrink-0 border-b border-black/[0.08] relative z-20 text-[#1d1c19]">
-      <div className="flex items-center gap-2.5 sm:gap-3">
-        <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-[#1d1c19] flex items-center justify-center text-white shrink-0">
-          <Sparkles size={15} />
-        </div>
-        <div>
-          <h3 className="font-editorial text-base sm:text-xl text-[#1d1c19] leading-tight font-bold tracking-tight">
-            Ask VKart
-          </h3>
-          <div className="flex items-center gap-1.5">
-            <span className="h-1.5 w-1.5 rounded-full bg-[#59634f]" />
-            <p className="text-[9px] text-[#625c53] font-bold uppercase tracking-[0.14em]">
-              Product concierge
-            </p>
-          </div>
-        </div>
+    <header className="premium-assistant-header flex shrink-0 items-center gap-2 bg-[#314538] px-4 py-3 text-[#fffdf8]">
+      <span className="grid h-10 w-10 place-items-center rounded-2xl border border-white/20 bg-white/10 text-[#f5d3a6]">
+        <Sparkles size={20} />
+      </span>
+      <div className="mr-auto">
+        <h2 className="font-editorial text-xl leading-tight">Ask VKart</h2>
+        <p className="text-xs text-[#e1ebdd]">Shopping assistant</p>
       </div>
-      <button
-        onClick={onClose}
-        className="h-8 w-8 rounded-full text-[#625c53] hover:text-[#1d1c19] hover:bg-black/5 flex items-center justify-center transition-all active:scale-95"
-        aria-label="Close product concierge"
-      >
-        <X size={18} />
-      </button>
-    </div>
+      {[
+        [History, "Chat history", onHistory],
+        [SquarePen, "New chat", onNew],
+        [X, "Close product concierge", onClose],
+      ].map(([Icon, label, action], index) => (
+        <button
+          key={label}
+          aria-label={label}
+          title={label}
+          aria-expanded={index === 0 ? historyOpen : undefined}
+          className="grid h-10 w-10 place-items-center rounded-full hover:bg-white/15"
+          onClick={action}
+        >
+          <Icon size={19} />
+        </button>
+      ))}
+    </header>
   );
 }

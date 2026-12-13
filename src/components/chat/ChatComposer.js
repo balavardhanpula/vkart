@@ -1,33 +1,51 @@
 import React from "react";
-import { Send } from "lucide-react";
-import { Dots } from "../ui/Skeleton";
-
-export default function ChatComposer({ value, onChange, onSend, isLoading, cooldown }) {
-  const blocked = isLoading || cooldown > 0;
+import { ArrowUp, Square } from "lucide-react";
+export default function ChatComposer({
+  value,
+  onChange,
+  onSend,
+  isLoading,
+  cooldown,
+  onStop,
+  stage,
+}) {
+  const blocked = isLoading || cooldown > 0 || !value.trim();
   return (
-    <div className="premium-assistant-input p-3 sm:p-4 bg-[#fffdf8] border-t border-black/[0.08] relative z-20">
-      <div className="relative group">
+    <div className="premium-assistant-input relative shrink-0 border-t border-black/10 bg-[#fffdf8] p-3">
+      {isLoading && (
+        <div
+          role="status"
+          className="mb-2 flex items-center gap-2 px-2 text-xs font-semibold text-[#344634]"
+        >
+          <span className="h-2 w-2 rounded-full bg-[#597253] motion-safe:animate-pulse" />
+          {stage}
+        </div>
+      )}
+      <div className="flex items-center gap-2 rounded-3xl border border-[#c9c5bb] bg-white p-1.5 pl-4 focus-within:border-[#41593f]">
         <input
           type="text"
           value={value}
+          aria-label="Ask about products"
           onChange={(e) => onChange(e.target.value)}
-          onKeyDown={(e) => e.key === "Enter" && onSend()}
-          placeholder={cooldown > 0 ? `Wait ${cooldown}s...` : "Ask anything about products..."}
-          className="w-full bg-[#f5f1e9] text-xs sm:text-sm h-10 sm:h-12 pl-4 pr-11 rounded-full border border-black/[0.07] focus:bg-white focus:border-[#a85d37]/40 focus:ring-2 focus:ring-[#a85d37]/10 transition-all outline-none font-medium placeholder:text-[#969086]"
-          disabled={blocked}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && !e.nativeEvent.isComposing && !blocked) onSend();
+          }}
+          placeholder="Ask anything about products..."
+          className="min-w-0 flex-1 bg-transparent text-base text-[#25221e] outline-none placeholder:text-[#6b655e]"
         />
         <button
-          onClick={onSend}
-          disabled={blocked || !value.trim()}
-          className={`absolute right-1.5 top-1/2 -translate-y-1/2 rounded-full h-7 w-7 sm:h-8 sm:w-8 flex items-center justify-center transition-all
-            ${
-              !value.trim() || isLoading
-                ? "cursor-not-allowed bg-transparent text-[#c4beb4]"
-                : "bg-[#1d1c19] text-white hover:bg-black active:scale-95"
-            }`}
-          aria-label="Send message"
+          onClick={isLoading ? onStop : onSend}
+          disabled={!isLoading && blocked}
+          aria-label={isLoading ? "Stop generating" : "Send message"}
+          className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-[#314538] text-white disabled:bg-[#e4e7df] disabled:text-[#596454]"
         >
-          {isLoading ? <Dots /> : <Send size={14} />}
+          {isLoading ? (
+            <Square size={15} fill="currentColor" />
+          ) : cooldown > 0 ? (
+            <span className="text-xs">{cooldown}s</span>
+          ) : (
+            <ArrowUp size={20} />
+          )}
         </button>
       </div>
     </div>

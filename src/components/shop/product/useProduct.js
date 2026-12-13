@@ -45,9 +45,15 @@ export default function useProduct(slug, linkedSku) {
     return () => {
       live = false;
     };
-    // linkedSku is only read when a product loads
+    // The effect below handles same-page variant links without reloading the product.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [slug, attempt]);
+
+  useEffect(() => {
+    if (!linkedSku || p?.slug !== slug) return;
+    const linked = p.variants.find((variant) => variant.sku === linkedSku);
+    if (linked) setOpts(linked.options);
+  }, [linkedSku, p, slug]);
 
   return {
     p,

@@ -27,7 +27,7 @@ const INTENT_TO_CATEGORY = {
    a conversation, then keeps a dedicated socket connection for the lifetime
    of this panel (rather than reusing the app-wide notification socket,
    which doesn't expose its connection to other components). */
-function LiveChatPanel({ category, orderId, contextSummary }) {
+export function LiveChatPanel({ category, orderId, contextSummary }) {
   const [conversation, setConversation] = useState(null);
   const [messages, setMessages] = useState([]);
   const [text, setText] = useState("");

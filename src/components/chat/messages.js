@@ -1,4 +1,4 @@
-const STORAGE_KEY = "vkart_chat_history";
+const storageKey = (owner) => "vkart_chat_history:v2:" + owner;
 
 export const DEFAULT_PROMPTS = [
   "Best gaming phone under 30k",
@@ -26,30 +26,56 @@ export const greetingMessage = () =>
   });
 
 // The conversation survives page changes within a tab (sessionStorage), not new sessions.
-export function loadMessages() {
+export function loadChats(owner) {
   try {
-    const saved = sessionStorage.getItem(STORAGE_KEY);
-    if (saved) {
-      const parsed = JSON.parse(saved);
-      if (Array.isArray(parsed) && parsed.length) return parsed.map(withMessageId);
-    }
+    const saved = owner && JSON.parse(sessionStorage.getItem(storageKey(owner)));
+    if (
+      Array.isArray(saved) &&
+      saved.length &&
+      saved.every(
+        (chat) =>
+          Array.isArray(chat) &&
+          chat.length &&
+          chat.every((m) => m?.id && ["user", "bot"].includes(m.type))
+      )
+    )
+      return saved;
   } catch {
-    /* storage unavailable or corrupted: start fresh */
+    /* Storage may be disabled. */
   }
-  return [greetingMessage()];
+  return [[greetingMessage()]];
+}
+export function saveChats(owner, chats) {
+  if (!owner) return;
+  try {
+    sessionStorage.setItem(
+      storageKey(owner),
+      JSON.stringify(
+        chats.map((chat) =>
+          chat.filter((m) => !m.pending).map(({ retained, ...message }) => message)
+        )
+      )
+    );
+  } catch {
+    /* Keep in-memory history when storage is full. */
+  }
 }
 
-export function saveMessages(messages) {
-  try {
-    sessionStorage.setItem(STORAGE_KEY, JSON.stringify(messages));
-  } catch {
-    /* storage full or blocked: the chat still works for this page */
-  }
-}
-
-// Only the last few turns go to the server, to save tokens and bandwidth.
-export const buildHistory = (messages) =>
-  messages.slice(-6).map((msg) => ({
+// Keep the final card order. Never use old prices or specifications as evidence.
+export function buildHistory(messages) {
+  const reset = messages.findLastIndex((m) => m.structured?.outcome === "reset");
+  const turns = messages.slice(reset + 1).filter((m) => !m.structured?.greeting);
+  const latest = turns.findLast((m) => m.type === "bot" && m.structured?.search);
+  const recent = turns.slice(-6);
+  if (latest && !recent.includes(latest)) recent.unshift(latest);
+  return recent.map((msg) => ({
     role: msg.type === "user" ? "user" : "assistant",
     content: msg.type === "user" ? msg.text : msg.structured?.response?.summary || "",
+    ...(msg === latest
+      ? {
+          search: msg.structured.search,
+          picks: (msg.products || []).slice(0, 4).map(({ _id, sku }) => ({ _id, sku })),
+        }
+      : {}),
   }));
+}
