@@ -1,3 +1,6 @@
+import { useOutletContext } from "react-router-dom";
+import { canAccess } from "../../utils/adminPermissions";
+import AssistantMetrics from "./dashboard/AssistantMetrics";
 import React from "react";
 import { StatusOnlineIcon } from "@heroicons/react/outline";
 import DashboardHeader from "./dashboard/DashboardHeader";
@@ -12,6 +15,7 @@ import useDashboard from "./dashboard/useDashboard";
 
 export default function AdminDashboard() {
   const d = useDashboard();
+  const { adminRole, permissions } = useOutletContext() || {};
 
   return (
     <div className="premium-admin-page min-h-screen bg-transparent font-sans text-[#24231f] pb-10">
@@ -33,6 +37,7 @@ export default function AdminDashboard() {
           </div>
         )}
 
+        {canAccess(adminRole, permissions, "settings") && <AssistantMetrics range={d.timeRange} />}
         {d.loading && !d.orders.length ? (
           <DashboardSkeleton />
         ) : (

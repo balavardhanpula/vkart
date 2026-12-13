@@ -1,7 +1,7 @@
 import React from "react";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { MemoryRouter } from "react-router-dom";
+import { MemoryRouter, useOutletContext } from "react-router-dom";
 import "@testing-library/jest-dom";
 import AdminDashboard from "../admin/AdminDashboard";
 import axios from "../axiosInstance";
@@ -12,6 +12,7 @@ const mockNavigate = jest.fn();
 jest.mock("react-router-dom", () => ({
   ...jest.requireActual("react-router-dom"),
   useNavigate: () => mockNavigate,
+  useOutletContext: jest.fn(),
 }));
 
 const now = new Date();
@@ -126,5 +127,41 @@ describe("AdminDashboard Component", () => {
     const sevenDayBtn = screen.getByRole("button", { name: "7 Days" });
     fireEvent.click(sevenDayBtn);
     expect(sevenDayBtn.className).toEqual(expect.stringContaining("bg-white"));
+  });
+  test("shows incomplete Gemini coverage, timings and feedback only for authorized admins", async () => {
+    useOutletContext.mockReturnValue({ permissions: { settings: "read" } });
+    const times = { median: 200, p95: 1300, samples: 12 };
+    axios.get.mockImplementation(async (url) => ({
+      data:
+        url === "/api/ai/metrics"
+          ? {
+              usage: { calls: 4, input: 720, output: 80, priced: 0, reported: 3, usd: 0 },
+              first: times,
+              complete: times,
+              feedback: { helpful: 3, unhelpful: 1 },
+              outcomes: { no_match: 2 },
+              failures: { ranking: 1 },
+            }
+          : [],
+    }));
+    renderDashboard();
+    expect(await screen.findByText("75%")).toBeVisible();
+    expect(screen.getByText("3 of 4 calls reported")).toBeVisible();
+    expect(screen.getByText("0 of 4 calls priced")).toBeVisible();
+    expect(screen.getAllByText("1.30 s")).toHaveLength(2);
+    fireEvent.click(screen.getByText("7 Days"));
+    await waitFor(() =>
+      expect(axios.get).toHaveBeenCalledWith(
+        "/api/ai/metrics",
+        expect.objectContaining({ params: { days: 7 } })
+      )
+    );
+    useOutletContext.mockReset();
+  });
+  test("skips assistant metrics without settings access", async () => {
+    mockData([], []);
+    renderDashboard();
+    expect(screen.queryByLabelText("Ask VKart analytics")).toBeNull();
+    expect(axios.get.mock.calls.some(([url]) => url === "/api/ai/metrics")).toBe(false);
   });
 });
