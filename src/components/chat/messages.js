@@ -1,4 +1,4 @@
-const STORAGE_KEY = "vkart_chat_history";
+const storageKey = (owner) => "vkart_chat_history:v2:" + owner;
 
 export const DEFAULT_PROMPTS = [
   "Best gaming phone under 30k",
@@ -26,27 +26,38 @@ export const greetingMessage = () =>
   });
 
 // The conversation survives page changes within a tab (sessionStorage), not new sessions.
-export function loadMessages() {
+export function loadChats(owner) {
   try {
-    const saved = sessionStorage.getItem(STORAGE_KEY);
-    if (saved) {
-      const parsed = JSON.parse(saved);
-      if (Array.isArray(parsed) && parsed.length) return parsed.map(withMessageId);
-    }
+    const saved = owner && JSON.parse(sessionStorage.getItem(storageKey(owner)));
+    if (
+      Array.isArray(saved) &&
+      saved.length &&
+      saved.every(
+        (chat) =>
+          Array.isArray(chat) &&
+          chat.length &&
+          chat.every((m) => m?.id && ["user", "bot"].includes(m.type))
+      )
+    )
+      return saved;
   } catch {
-    /* storage unavailable or corrupted: start fresh */
+    /* Storage may be disabled. */
   }
-  return [greetingMessage()];
+  return [[greetingMessage()]];
 }
-
-export function saveMessages(messages) {
+export function saveChats(owner, chats) {
+  if (!owner) return;
   try {
     sessionStorage.setItem(
-      STORAGE_KEY,
-      JSON.stringify(messages.filter((m) => !m.pending).map(({ retained, ...message }) => message))
+      storageKey(owner),
+      JSON.stringify(
+        chats.map((chat) =>
+          chat.filter((m) => !m.pending).map(({ retained, ...message }) => message)
+        )
+      )
     );
   } catch {
-    /* storage full or blocked: the chat still works for this page */
+    /* Keep in-memory history when storage is full. */
   }
 }
 

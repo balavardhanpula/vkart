@@ -22,12 +22,12 @@ export default function useChatScroll({ isOpen, messages, isLoading, intentRef }
     if (!intent || intent.type === "none") return undefined;
 
     const timer = setTimeout(() => {
+      intentRef.current = { type: "none", id: null };
       const node = intent.type === "bot" && intent.id ? botRefs.current.get(intent.id) : null;
       if (node) node.scrollIntoView({ behavior: "smooth", block: "start" });
       else endRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
     }, 70);
 
-    intentRef.current = { type: "none", id: null };
     return () => clearTimeout(timer);
   }, [messages, isLoading, isOpen, intentRef]);
 

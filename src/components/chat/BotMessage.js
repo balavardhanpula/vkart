@@ -1,3 +1,4 @@
+import { SearchFilters, AnswerActions } from "./AnswerActions";
 import React from "react";
 import { motion } from "framer-motion";
 import { ArrowRight, Lightbulb, Sparkles } from "lucide-react";
@@ -24,6 +25,8 @@ export default function BotMessage({
   onOpenProduct,
   onAddProduct,
   onCompare,
+  onRetry,
+  onVote,
   current,
   busy,
 }) {
@@ -40,24 +43,45 @@ export default function BotMessage({
       variants={container}
       initial="hidden"
       animate="visible"
-      className="space-y-3 max-w-[95%] w-full"
+      className="space-y-3 min-w-0 w-full"
     >
       {greeting && (
-        <motion.div
-          variants={item}
-          className="flex w-fit items-center gap-1.5 self-start rounded-full border border-[#a85d37]/15 bg-[#efe4d9] px-3 py-1 text-[11px] font-bold text-[#75462f]"
-        >
-          <Sparkles size={11} className="text-[#a85d37]" />
-          {greeting}
-        </motion.div>
+        <div className="space-y-3 py-2">
+          <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-widest text-[#805032]">
+            <Sparkles size={15} />
+            Personal shopper
+          </div>
+          <h3 className="font-editorial text-3xl leading-tight text-[#283b2e]">
+            What are you looking for?
+          </h3>
+          <p className="text-sm leading-relaxed text-[#504e47]">{response?.summary}</p>
+          <div className="grid gap-2 pt-2">
+            {[
+              "Gaming phones under ₹30,000",
+              "Lightweight laptops for coding",
+              "Wireless earbuds under ₹5,000",
+              "Running shoes for daily use",
+            ].map((q) => (
+              <button
+                key={q}
+                disabled={busy}
+                onClick={() => onPrompt(q)}
+                className="flex items-center justify-between gap-3 rounded-2xl border border-[#dedbd3] bg-[#fffdf8] px-4 py-3.5 text-left text-sm font-semibold text-[#344634] hover:border-[#75846c]"
+              >
+                {q}
+                <ArrowRight size={16} />
+              </button>
+            ))}
+          </div>
+        </div>
       )}
-
-      {response && (
+      {current && structured.search && !message.pending && (
+        <SearchFilters search={structured.search} busy={busy} onPrompt={onPrompt} />
+      )}
+      {!greeting && response && (
         <motion.div variants={item} className="relative group">
           <div className="rounded-2xl rounded-tl-sm border border-black/[0.06] bg-[#fffdf8] p-3.5 sm:p-4 text-[#1d1c19] shadow-sm">
-            <p className="text-xs sm:text-sm font-medium leading-relaxed text-[#433f38]">
-              {response.summary}
-            </p>
+            <p className="text-sm font-medium leading-relaxed text-[#433f38]">{response.summary}</p>
 
             {response.points?.length > 0 && (
               <ul className="mt-2.5 space-y-1.5">
@@ -89,7 +113,7 @@ export default function BotMessage({
 
       {structured.comparison && (
         <div
-          className="overflow-x-auto rounded-xl border border-black/10 bg-white"
+          className="max-w-full overflow-x-auto rounded-xl border border-black/10 bg-white"
           tabIndex={0}
           role="region"
           aria-label="Selected product specifications"
@@ -102,7 +126,7 @@ export default function BotMessage({
                   Feature
                 </th>
                 {structured.comparison.titles.map((title, i) => (
-                  <th key={i} scope="col" className="min-w-24 p-2 align-top">
+                  <th key={i} scope="col" className="min-w-28 p-2 align-top">
                     {title}
                   </th>
                 ))}
@@ -167,7 +191,7 @@ export default function BotMessage({
               <ProductSuggestion
                 product={product}
                 position={i + 1}
-                onRelated={current && structured.search ? onPrompt : undefined}
+                onRelated={current && i < ranked.length && structured.search ? onPrompt : undefined}
                 busy={busy}
                 isTopPick={recommendation?.productIndex === i + 1}
                 onOpen={onOpenProduct}
@@ -204,9 +228,10 @@ export default function BotMessage({
         </motion.div>
       )}
 
-      {followUp && (
+      {current && !message.pending && followUp && (
         <motion.button
           variants={item}
+          disabled={busy}
           onClick={() => onPrompt(followUp)}
           className="group mt-1 flex w-full items-center justify-between rounded-full bg-[#1d1c19] px-3.5 py-2 text-xs font-medium text-white transition-colors hover:bg-black"
         >
@@ -217,6 +242,43 @@ export default function BotMessage({
           />
         </motion.button>
       )}
+      {current && !message.pending && structured.search && ranked.length > 0 && (
+        <div className="flex flex-wrap gap-2">
+          {[
+            [
+              ranked.length > 1 ? "Compare first two" : "Similar options",
+              ranked.length > 1
+                ? "Compare the first and second options"
+                : "Show similar options to #1",
+            ],
+            ["Lower price", "Show cheaper options than #1"],
+            [
+              ["mobiles", "tablets", "laptops"].includes(ranked[0].category)
+                ? "Audio accessories"
+                : null,
+              "Show Bluetooth accessories for #1",
+            ],
+          ]
+            .filter(([label, prompt]) => label && prompt !== followUp)
+            .map(([label, prompt]) => (
+              <button
+                className="rounded-full border border-[#c9c8bc] bg-[#fffdf8] px-3 py-2 text-xs font-semibold text-[#344634]"
+                disabled={busy}
+                key={label}
+                onClick={() => onPrompt(prompt)}
+              >
+                {label}
+              </button>
+            ))}
+        </div>
+      )}
+      <AnswerActions
+        message={message}
+        current={current}
+        busy={message.pending}
+        onVote={onVote}
+        onRetry={onRetry}
+      />
     </motion.div>
   );
 }

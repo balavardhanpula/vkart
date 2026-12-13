@@ -43,8 +43,9 @@ jest.mock("framer-motion", () => {
         get: (target, tagName) => {
           // Motion components have stable identities across renders.
           if (!target[tagName])
-            target[tagName] = ({ children, ...props }) =>
-              mockReact.createElement(tagName, stripMotionProps(props), children);
+            target[tagName] = mockReact.forwardRef(({ children, ...props }, ref) =>
+              mockReact.createElement(tagName, { ...stripMotionProps(props), ref }, children)
+            );
           return target[tagName];
         },
       }
@@ -63,6 +64,12 @@ function CurrentProductLink() {
 
 describe("AIChatAssistant Component", () => {
   let store;
+  const seedChat = (json) =>
+    sessionStorage.setItem(
+      "vkart_chat_history:v2:" +
+        (store.getState().auth.user ? "user:" + store.getState().auth.user._id : "guest"),
+      JSON.stringify([JSON.parse(json).map((m, i) => ({ ...m, id: String(i) }))])
+    );
 
   beforeAll(() => {
     // jsdom doesn't implement scrollIntoView; the component auto-scrolls
@@ -126,8 +133,7 @@ describe("AIChatAssistant Component", () => {
       { _id: "b", sku: "blue" },
       { _id: "a", sku: "white" },
     ];
-    sessionStorage.setItem(
-      "vkart_chat_history",
+    seedChat(
       JSON.stringify([
         { type: "bot", structured: { greeting: "Hi" } },
         {
@@ -167,8 +173,7 @@ describe("AIChatAssistant Component", () => {
   });
 
   test("clears the remembered picks and budget after a conversation reset", async () => {
-    sessionStorage.setItem(
-      "vkart_chat_history",
+    seedChat(
       JSON.stringify([
         {
           type: "bot",
@@ -258,8 +263,7 @@ describe("AIChatAssistant Component", () => {
     expect(store.getState().ui.isChatOpen).toBe(true);
   });
   test("targets the selected card for related options without opening its product page", async () => {
-    sessionStorage.setItem(
-      "vkart_chat_history",
+    seedChat(
       JSON.stringify([
         {
           type: "bot",
@@ -304,7 +308,8 @@ describe("AIChatAssistant Component", () => {
     await waitFor(() => {
       expect(axios.post).toHaveBeenCalledWith(
         "/api/ai/chat",
-        expect.objectContaining({ message: "Best gaming phone" })
+        expect.objectContaining({ message: "Best gaming phone" }),
+        expect.objectContaining({ signal: expect.anything() })
       );
     });
     expect(await screen.findByText("TEST_FIXTURE_RESPONSE_TEXT")).toBeInTheDocument();
@@ -400,7 +405,8 @@ describe("AIChatAssistant Component", () => {
 
     expect(axios.post).toHaveBeenCalledWith(
       "/api/ai/chat",
-      expect.objectContaining({ message: "yoga mat", twoPhase: true })
+      expect.objectContaining({ message: "yoga mat", twoPhase: true }),
+      expect.objectContaining({ signal: expect.anything() })
     );
     axios.post.mockResolvedValue(
       response({
@@ -462,7 +468,8 @@ describe("AIChatAssistant Component", () => {
     expect(screen.getByText("Phone A")).toBeInTheDocument();
     expect(axios.post).toHaveBeenCalledWith(
       "/api/ai/chat",
-      expect.objectContaining({ twoPhase: true })
+      expect.objectContaining({ twoPhase: true }),
+      expect.objectContaining({ signal: expect.anything() })
     );
     expect(axios.post).toHaveBeenLastCalledWith(
       "/api/ai/chat/rank",
@@ -599,8 +606,7 @@ describe("AIChatAssistant Component", () => {
     data: { structured: { response: { summary: "Phone details" } }, products: [p] },
   });
   const seed = (products = [product]) =>
-    sessionStorage.setItem(
-      "vkart_chat_history",
+    seedChat(
       JSON.stringify([{ type: "bot", structured: { response: { summary: "Picks" } }, products }])
     );
   const click = (name) => fireEvent.click(screen.getByRole("button", { name }));
@@ -669,7 +675,8 @@ describe("AIChatAssistant Component", () => {
           { slug: "phone-y", sku: "Y" },
           { slug: "phone-x", sku: "PX-128" },
         ],
-      })
+      }),
+      expect.anything()
     );
   });
   test("anchors a product question to its URL variant", async () => {
@@ -677,10 +684,14 @@ describe("AIChatAssistant Component", () => {
     renderAssistant(true, "/products/phone-x?variant=PX-128");
     ask("Is it in stock?");
     await screen.findByText("Phone details");
-    expect(axios.post).toHaveBeenCalledWith("/api/ai/chat/selection", {
-      items: [{ slug: "phone-x", sku: "PX-128" }],
-      question: "Is it in stock?",
-    });
+    expect(axios.post).toHaveBeenCalledWith(
+      "/api/ai/chat/selection",
+      {
+        items: [{ slug: "phone-x", sku: "PX-128" }],
+        question: "Is it in stock?",
+      },
+      expect.anything()
+    );
   });
   test("validates PIN codes locally and handles unsupported and serviceable areas", async () => {
     renderAssistant();
@@ -706,7 +717,7 @@ describe("AIChatAssistant Component", () => {
     await screen.findByText("Outside service area");
     click("Check delivery");
     await screen.findByText(/Vijayawada/);
-    expect(sessionStorage.getItem("vkart_chat_history")).not.toContain("520001");
+    expect(sessionStorage.getItem("vkart_chat_history:v2:guest")).not.toContain("520001");
   });
   test("uses the account orders endpoint only after sign-in and keeps orders out of chat history", async () => {
     renderAssistant();
@@ -717,7 +728,7 @@ describe("AIChatAssistant Component", () => {
     act(() => store.dispatch(loginSuccess({ _id: "customer" })));
     await screen.findByText("SHIPPED");
     expect(axios.get).toHaveBeenCalledWith("/api/profile/orders/paged", { params: { limit: 8 } });
-    expect(sessionStorage.getItem("vkart_chat_history")).not.toContain("VK-101");
+    expect(sessionStorage.getItem("vkart_chat_history:v2:guest")).not.toContain("VK-101");
     expect(axios.post).not.toHaveBeenCalled();
   });
   test("shows eligible coupons and minimum spend without applying a coupon", async () => {
@@ -744,8 +755,8 @@ describe("AIChatAssistant Component", () => {
     });
   });
   test("shows policies without Gemini and requires explicit support consent", async () => {
-    seed();
     store.dispatch(loginSuccess({ _id: "customer" }));
+    seed();
     renderAssistant();
     ask("What is the refund policy?");
     await screen.findByText(/5–7 business days/);
@@ -781,10 +792,101 @@ describe("AIChatAssistant Component", () => {
     await waitFor(() => {
       expect(axios.post).toHaveBeenCalledWith(
         "/api/ai/chat",
-        expect.objectContaining({ message: "best earbuds under 5000" })
+        expect.objectContaining({ message: "best earbuds under 5000" }),
+        expect.objectContaining({ signal: expect.anything() })
       );
     });
     expect(store.getState().ui.isChatOpen).toBe(true);
     expect(store.getState().ui.chatPrompt).toBeNull();
+  });
+
+  test("stops a pending ranking and ignores late answers", async () => {
+    let finish;
+    axios.post
+      .mockResolvedValueOnce({
+        data: {
+          structured: { response: { summary: "Initial" } },
+          products: [],
+          rank: { token: RANK_TOKEN },
+        },
+      })
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            finish = resolve;
+          })
+      );
+    renderAssistant();
+    ask("gaming phone");
+    await screen.findByText("Initial");
+    click("Stop generating");
+    expect(axios.post.mock.calls[1][2].signal.aborted).toBe(true);
+    await act(async () =>
+      finish({ data: { structured: { response: { summary: "Late" } }, products: [] } })
+    );
+    expect(screen.queryByText("Late")).toBeNull();
+    expect(screen.queryByText("Initial")).toBeNull();
+  });
+  test("replays only the last search and records one helpful vote", async () => {
+    const reply = (summary) => ({
+      data: { structured: { response: { summary } }, products: [] },
+      headers: { "x-answer-receipt": summary },
+    });
+    axios.post
+      .mockResolvedValueOnce(reply("First reply"))
+      .mockResolvedValueOnce(reply("New reply"))
+      .mockResolvedValueOnce({ status: 201 });
+    renderAssistant();
+    ask("phones");
+    await screen.findByText("First reply");
+    click("Regenerate");
+    await screen.findByText("New reply");
+    expect(axios.post.mock.calls[1][1].history).toEqual([]);
+    click("Helpful");
+    await screen.findByText(/Thanks for your feedback/);
+    expect(screen.queryByRole("button", { name: "Not helpful" })).toBeNull();
+    expect(axios.post.mock.calls.map((c) => c[0])).toEqual([
+      "/api/ai/chat",
+      "/api/ai/chat",
+      "/api/ai/chat/feedback",
+    ]);
+    expect(axios.post.mock.calls[2][1]).toEqual({ receipt: "New reply", helpful: true });
+  });
+  test("opens a new chat, restores history and isolates account changes", async () => {
+    store.dispatch(loginSuccess({ _id: "first" }));
+    axios.post.mockResolvedValueOnce(response(product));
+    renderAssistant();
+    ask("my phone search");
+    await screen.findByText("Phone details");
+    click("New chat");
+    expect(screen.queryByText("Phone details")).toBeNull();
+    click("Chat history");
+    click("my phone search");
+    expect(screen.getByText("Phone details")).toBeVisible();
+    act(() => store.dispatch(loginSuccess({ _id: "second" })));
+    expect(screen.queryByText("Phone details")).toBeNull();
+    click("Chat history");
+    expect(screen.queryByText("my phone search")).toBeNull();
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(store.getState().ui.isChatOpen).toBe(false);
+  });
+  test("edits a budget without dropping the current search context", async () => {
+    const search = { query: "phone", maxPrice: 30000, brand: "Samsung" };
+    seedChat(
+      JSON.stringify([{ type: "bot", structured: { search, response: { summary: "Phones" } } }])
+    );
+    axios.post.mockResolvedValueOnce(response(product));
+    renderAssistant();
+    expect(screen.getByRole("button", { name: "Remove brand filter" })).toBeVisible();
+    click("Edit budget");
+    fireEvent.change(screen.getByLabelText("Maximum price in rupees"), {
+      target: { value: "24000" },
+    });
+    click("Apply");
+    await screen.findByText("Phone details");
+    expect(axios.post.mock.calls[0][1]).toMatchObject({
+      message: "Set budget to ₹24000",
+      history: [{ search }],
+    });
   });
 });

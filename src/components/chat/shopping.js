@@ -33,11 +33,15 @@ export function shoppingTool(text) {
   return null;
 }
 
-export async function selection(products, question = "") {
+export async function selection(products, question = "", signal) {
   const items = products.map(({ slug, sku }) => ({ slug, ...(sku ? { sku } : {}) }));
-  const { data } = await axios.post("/api/ai/chat/selection", { items, question });
+  const { data, headers } = await axios.post(
+    "/api/ai/chat/selection",
+    { items, question },
+    ...(signal ? [{ signal }] : [])
+  );
   if (data?.products?.length !== items.length) throw new Error("Selection unavailable");
-  return data;
+  return { ...data, receipt: headers?.["x-answer-receipt"] };
 }
 
 export async function couponsFor(subtotal, signedIn) {
