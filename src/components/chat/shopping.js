@@ -15,22 +15,30 @@ export const policies = {
     "For eligible refunds, VKart offers wallet credit or the original payment method. After approval, wallet credit is instant and the original method typically takes 5–7 business days.",
 };
 
+// Open a store tool only for an unmistakable service request. Product searches such as
+// "track pants", "fast delivery phones" or "replacement earbuds" must still reach search.
+const tools = [
+  [
+    "Support",
+    /\b(?:(?:talk|speak|chat) (?:to|with) (?:an? |the )?(?:agent|human|person|someone|support|executive)|customer (?:care|support|service)|(?:live|contact) support|support (?:agent|team)|human agent)\b/i,
+  ],
+  [
+    "Orders",
+    /\b(?:track (?:my |an? |the )?(?:order|package|parcel|shipment)s?|my orders?|order (?:status|history|id|number)|where(?:'|’)?s my (?:order|package|parcel)|where is my (?:order|package|parcel))\b/i,
+  ],
+  ["Coupons", /\b(?:coupons?|promo codes?|discount codes?)\b/i],
+  [
+    "Policies",
+    /\b(?:(?:refund|return|replacement|exchange|shipping|delivery) polic(?:y|ies)|return (?:window|period)|refund (?:status|time)|how (?:do|can) i (?:return|get a refund|request a refund|exchange)|shipping (?:fee|charges?|cost)|delivery (?:fee|charges?|cost))\b/i,
+  ],
+  [
+    "Delivery",
+    /\b(?:pin ?codes?|pin [1-9]\d{5}|check delivery|(?:deliver|ship)(?:s|ed)? (?:to|at) [1-9]\d{5}|(?:can|do) you (?:deliver|ship) (?:to|at|in)|delivery (?:to|at) [1-9]\d{5}|when will (?:it|this|my order) (?:arrive|be delivered))\b/i,
+  ],
+];
+
 export function shoppingTool(text) {
-  if (
-    /\b(agent|human|customer (?:care|support)|talk to support|live support|contact support)\b/i.test(
-      text
-    )
-  )
-    return "Support";
-  if (/\b(track|my orders?|order (?:status|history|id|number)|where.s my package)\b/i.test(text))
-    return "Orders";
-  if (/\b(coupons?|promo codes?|discount codes?)\b/i.test(text)) return "Coupons";
-  if (
-    /\b(refunds?|returns?|replacement|shipping policy|delivery policy|shipping fee)\b/i.test(text)
-  )
-    return "Policies";
-  if (/\b(pin\s*code|pin|deliver(?:y|ed)?|shipping)\b/i.test(text)) return "Delivery";
-  return null;
+  return tools.find(([, pattern]) => pattern.test(text))?.[0] || null;
 }
 
 export async function selection(products, question = "", signal) {
