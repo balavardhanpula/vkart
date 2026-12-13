@@ -41,7 +41,10 @@ export function loadMessages() {
 
 export function saveMessages(messages) {
   try {
-    sessionStorage.setItem(STORAGE_KEY, JSON.stringify(messages));
+    sessionStorage.setItem(
+      STORAGE_KEY,
+      JSON.stringify(messages.filter((m) => !m.pending).map(({ retained, ...message }) => message))
+    );
   } catch {
     /* storage full or blocked: the chat still works for this page */
   }

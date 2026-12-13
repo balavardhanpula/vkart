@@ -41,14 +41,45 @@ export default function useChat(chatPrompt, page) {
     const botMessage = withMessageId({ type: "bot", ...payload });
     scrollIntent.current = { type: "bot", id: botMessage.id };
     setMessages((prev) => [...prev, botMessage]);
+    return botMessage.id;
   };
 
   // Phase two of an answer: the model's picks and reasons for the search results.
   // An empty final answer supersedes the initial pool, which may now be out of stock.
   const fetchRanking = async (token) => {
     try {
-      const { data } = await axios.post("/api/ai/chat/rank", { token }, { timeout: 30000 });
-      if (data?.structured?.response && Array.isArray(data.products)) return data;
+      const { data } = await axios.post(
+        "/api/ai/chat/rank",
+        { token },
+        {
+          timeout: 30000,
+          responseType: "text",
+          headers: { Accept: "application/x-ndjson" },
+          onDownloadProgress: ({ event }) => {
+            const chunk = event?.target?.responseText;
+            if (chunk?.includes('{"type":"validating"}\n'))
+              setLoadingText("Checking prices and availability…");
+          },
+        }
+      );
+      // Accept legacy JSON while the backend preview rolls out. Commit only a complete answer.
+      const lines =
+        typeof data === "string"
+          ? data
+              .trim()
+              .split("\n")
+              .map((line) => JSON.parse(line))
+          : [data];
+      const answer = lines.at(-1);
+      if (
+        (answer?.type === "answer" || (lines.length === 1 && !answer?.type)) &&
+        typeof answer?.structured?.response?.summary === "string" &&
+        Array.isArray(answer.products) &&
+        answer.products.every(
+          (p) => p?._id && typeof p.title === "string" && Number.isFinite(p.price)
+        )
+      )
+        return answer;
     } catch {
       /* The first pass has not been revalidated. */
     }
@@ -147,11 +178,24 @@ export default function useChat(chatPrompt, page) {
       const { structured, products, rank } = res.data;
       if (structured?.outcome === "reset") setPersonalize(false);
 
-      // Wait for the model's picks and show one final answer (search results if they don't come back)
+      // Keep the same message mounted so comparisons survive a reorder.
       if (rank?.token) {
         setLoadingText("Our AI is picking the best matches for you…");
-        const { structured: finalAnswer, products: finalProducts } = await fetchRanking(rank.token);
-        appendBotMessage({ structured: finalAnswer, products: finalProducts });
+        const id = appendBotMessage({ structured, products, pending: true });
+        const answer = await fetchRanking(rank.token);
+        setMessages((prev) =>
+          prev.map((m) =>
+            m.id === id
+              ? {
+                  id,
+                  type: "bot",
+                  structured: answer.structured,
+                  products: answer.products,
+                  retained: answer.alternatives,
+                }
+              : m
+          )
+        );
       } else {
         appendBotMessage({ structured, products });
       }

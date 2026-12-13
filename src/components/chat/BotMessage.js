@@ -28,7 +28,10 @@ export default function BotMessage({
   busy,
 }) {
   const [chosen, setChosen] = React.useState([]);
-  const { structured, products } = message;
+  const { structured, products: ranked = [] } = message;
+  const keyOf = (p) => JSON.stringify([p._id, p.sku]);
+  const products = ranked.concat((message.retained || []).filter((p) => chosen.includes(keyOf(p))));
+  const selected = chosen.map((key) => products.find((p) => keyOf(p) === key)).filter(Boolean);
   if (!structured) return null;
   const { greeting, response, recommendation, alternatives, followUp } = structured;
 
@@ -136,25 +139,31 @@ export default function BotMessage({
         </motion.div>
       )}
 
+      {current && chosen.length > selected.length && (
+        <p role="status">A selected variant could no longer be confirmed.</p>
+      )}
       {products?.length > 0 && (
         <motion.div variants={item} className="pt-1 grid gap-2 sm:gap-2.5">
           {products.map((product, i) => (
-            <div key={product._id + product.sku}>
+            <div key={keyOf(product)}>
               {current && products.length > 1 && (
                 <label className="flex items-center gap-1.5 p-1 text-xs font-medium text-[#714326]">
                   <input
                     type="checkbox"
                     className="accent-[#904c27]"
-                    checked={chosen.includes(i)}
+                    checked={chosen.includes(keyOf(product))}
                     onChange={() =>
                       setChosen((prev) =>
-                        prev.includes(i) ? prev.filter((n) => n !== i) : [...prev, i]
+                        prev.includes(keyOf(product))
+                          ? prev.filter((n) => n !== keyOf(product))
+                          : [...prev, keyOf(product)]
                       )
                     }
                   />{" "}
                   Compare {product.title}
                 </label>
               )}
+              {i >= ranked.length && <p>Kept for comparison</p>}
               <ProductSuggestion
                 product={product}
                 position={i + 1}
@@ -166,13 +175,13 @@ export default function BotMessage({
               />
             </div>
           ))}
-          {current && chosen.length > 1 && (
+          {current && selected.length > 1 && (
             <button
               disabled={busy}
               className="rounded-xl bg-[#25221e] py-2 text-xs text-white"
-              onClick={() => onCompare(chosen.map((i) => products[i]))}
+              onClick={() => onCompare(selected)}
             >
-              Compare selected ({chosen.length})
+              Compare selected ({selected.length})
             </button>
           )}
         </motion.div>

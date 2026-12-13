@@ -40,10 +40,13 @@ jest.mock("framer-motion", () => {
     motion: new Proxy(
       {},
       {
-        get:
-          (_target, tagName) =>
-          ({ children, ...props }) =>
-            mockReact.createElement(tagName, stripMotionProps(props), children),
+        get: (target, tagName) => {
+          // Motion components have stable identities across renders.
+          if (!target[tagName])
+            target[tagName] = ({ children, ...props }) =>
+              mockReact.createElement(tagName, stripMotionProps(props), children);
+          return target[tagName];
+        },
       }
     ),
     AnimatePresence: ({ children }) => <>{children}</>,
@@ -421,7 +424,7 @@ describe("AIChatAssistant Component", () => {
     });
   });
 
-  test("waits for the model's picks and shows only the final answer", async () => {
+  test("shows eligible matches while ranking and updates in place", async () => {
     let finishRank;
     axios.post
       .mockResolvedValueOnce({
@@ -454,9 +457,9 @@ describe("AIChatAssistant Component", () => {
     });
     fireEvent.click(screen.getByRole("button", { name: /send message/i }));
 
-    // While the model ranks: a waiting message, and no first-pass results on screen
+    // First-pass cards are immediately available.
     expect(await screen.findByText(/our ai is picking the best matches/i)).toBeInTheDocument();
-    expect(screen.queryByText("Phone A")).not.toBeInTheDocument();
+    expect(screen.getByText("Phone A")).toBeInTheDocument();
     expect(axios.post).toHaveBeenCalledWith(
       "/api/ai/chat",
       expect.objectContaining({ twoPhase: true })
@@ -491,7 +494,47 @@ describe("AIChatAssistant Component", () => {
     expect(screen.queryByText(/our ai is picking/i)).not.toBeInTheDocument();
   });
 
-  test.each(["failed", "empty"])(
+  test("keeps the checked SKU when streaming reorders cards", async () => {
+    const cards = ["A", "B"].map((sku) => ({
+      _id: sku,
+      sku,
+      slug: sku,
+      title: "Phone " + sku,
+      stock: 1,
+      price: 9000,
+    }));
+    const structured = { response: { summary: "Matches", points: [] } };
+    let complete;
+    axios.post
+      .mockResolvedValueOnce({ data: { products: cards, structured, rank: { token: RANK_TOKEN } } })
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            complete = resolve;
+          })
+      );
+    renderAssistant();
+    fireEvent.change(screen.getByPlaceholderText(/ask anything about products/i), {
+      target: { value: "phone" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /send message/i }));
+    fireEvent.click(await screen.findByLabelText("Compare Phone A"));
+    complete({
+      data:
+        JSON.stringify({ type: "ranking" }) +
+        "\n" +
+        JSON.stringify({
+          type: "answer",
+          products: cards.slice().reverse(),
+          structured: { response: { summary: "Ranked" } },
+        }) +
+        "\n",
+    });
+    await screen.findByText("Ranked");
+    expect(screen.getByLabelText("Compare Phone A")).toBeChecked();
+    expect(screen.getByLabelText("Compare Phone B")).not.toBeChecked();
+  });
+  test.each(["failed", "empty", "interrupted"])(
     "discards initial results when final ranking is %s",
     async (mode) => {
       axios.post.mockResolvedValueOnce({
@@ -511,7 +554,9 @@ describe("AIChatAssistant Component", () => {
           rank: { token: RANK_TOKEN },
         },
       });
-      if (mode === "failed") axios.post.mockRejectedValueOnce(new Error("busy"));
+      if (mode === "interrupted")
+        axios.post.mockResolvedValueOnce({ data: '{"type":"ranking"}\n{"type":' });
+      else if (mode === "failed") axios.post.mockRejectedValueOnce(new Error("busy"));
       else
         axios.post.mockResolvedValueOnce({
           data: {
@@ -528,7 +573,7 @@ describe("AIChatAssistant Component", () => {
       fireEvent.click(screen.getByRole("button", { name: /send message/i }));
 
       expect(
-        await screen.findByText(mode === "failed" ? /trouble connecting/i : "No eligible options")
+        await screen.findByText(mode !== "empty" ? /trouble connecting/i : "No eligible options")
       ).toBeInTheDocument();
       expect(screen.queryByText("Phone A")).not.toBeInTheDocument();
       await waitFor(() => expect(screen.queryByText(/our ai is/i)).not.toBeInTheDocument());
