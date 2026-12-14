@@ -3,6 +3,29 @@ import React from "react";
 import { motion } from "framer-motion";
 import { ArrowRight, Lightbulb, Sparkles } from "lucide-react";
 import ProductSuggestion from "./ProductSuggestion";
+import { Bone, SkeletonRegion } from "../ui/Skeleton";
+
+// Holds the answer's place while it is ranked and re-checked, shaped like the final answer.
+function PendingAnswer({ count = 2 }) {
+  return (
+    <SkeletonRegion label="Preparing your answer" className="w-full min-w-0 space-y-3">
+      <div className="space-y-2 rounded-2xl rounded-tl-sm border border-black/[0.06] bg-[#fffdf8] p-4">
+        <Bone className="h-3.5 w-11/12" />
+        <Bone className="h-3.5 w-2/3" />
+      </div>
+      {Array.from({ length: count }, (_, i) => (
+        <div key={i} className="flex gap-3 rounded-2xl border border-black/[0.06] bg-[#fffdf8] p-3">
+          <Bone className="h-16 w-16 shrink-0" rounded="rounded-xl" />
+          <div className="flex-1 space-y-2 py-1">
+            <Bone className="h-3.5 w-3/4" />
+            <Bone className="h-3 w-1/3" />
+            <Bone className="h-4 w-1/4" />
+          </div>
+        </div>
+      ))}
+    </SkeletonRegion>
+  );
+}
 
 const container = {
   hidden: { opacity: 0 },
@@ -35,6 +58,7 @@ export default function BotMessage({
   const keyOf = (p) => JSON.stringify([p._id, p.sku]);
   const products = ranked.concat((message.retained || []).filter((p) => chosen.includes(keyOf(p))));
   const selected = chosen.map((key) => products.find((p) => keyOf(p) === key)).filter(Boolean);
+  if (message.pending) return <PendingAnswer count={message.placeholders} />;
   if (!structured) return null;
   const { greeting, response, recommendation, alternatives, followUp } = structured;
 

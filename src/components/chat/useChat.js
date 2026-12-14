@@ -216,7 +216,7 @@ export default function useChat(chatPrompt, page, owner, initialTool) {
     scrollIntent.current = { type: "bottom", id: null };
     setMessages([...previous, withMessageId({ type: "user", text })]);
     setIsLoading(true);
-    setLoadingText("Our AI is searching…");
+    setLoadingText("Searching the catalog…");
     setCooldown(3); // keeps people from spamming the model
 
     try {
@@ -242,10 +242,14 @@ export default function useChat(chatPrompt, page, owner, initialTool) {
       const { structured, products, rank } = res.data;
       if (structured?.outcome === "reset") setPersonalize(false);
 
-      // Keep the same message mounted so comparisons survive a reorder.
+      // Show the answer once, in its final order, after ranking and the price and stock
+      // re-check. A placeholder holds its place so the conversation doesn't jump.
       if (rank?.token) {
-        setLoadingText("Our AI is picking the best matches for you…");
-        const id = appendBotMessage({ structured, products, pending: true });
+        setLoadingText("Found matches. Picking the best for you…");
+        const id = appendBotMessage({
+          pending: true,
+          placeholders: Math.min(Math.max(products?.length || 0, 1), 3),
+        });
         const answer = await fetchRanking(rank.token, request.signal);
         if (request.signal.aborted) return;
         setMessages((prev) =>
