@@ -33,6 +33,7 @@ describe("useChatDialog on a phone", () => {
     const meta = document.querySelector('meta[name="viewport"]');
     expect(meta.getAttribute("content")).toMatch(/interactive-widget=resizes-content/);
     expect(panel.style.height).toBe("");
+    expect(document.body).toHaveClass("assistant-open");
 
     // Keyboard opens over the page
     Object.assign(viewport, { height: 420, offsetTop: 60 });
@@ -53,5 +54,6 @@ describe("useChatDialog on a phone", () => {
 
     unmount();
     expect(meta.getAttribute("content")).toBe("width=device-width, initial-scale=1");
+    expect(document.body).not.toHaveClass("assistant-open");
   });
 });

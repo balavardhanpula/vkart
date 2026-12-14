@@ -35,6 +35,8 @@ export default function useChatDialog(open, close) {
     resize();
     const old = document.body.style.overflow;
     document.body.style.overflow = "hidden";
+    // Lets page-level overlays such as the cookie banner step aside while the chat is open.
+    document.body.classList.add("assistant-open");
     viewport?.addEventListener("resize", settle);
     viewport?.addEventListener("scroll", resize);
     window.addEventListener("resize", settle);
@@ -78,6 +80,7 @@ export default function useChatDialog(open, close) {
       timers.forEach(clearTimeout);
       if (meta && viewportContent) meta.setAttribute("content", viewportContent);
       document.body.style.overflow = old;
+      document.body.classList.remove("assistant-open");
       if (previous?.isConnected) previous.focus({ preventScroll: true });
       else
         requestAnimationFrame(() =>
