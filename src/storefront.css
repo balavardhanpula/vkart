@@ -39,6 +39,12 @@
   color: #514b42;
 }
 
+/* The chat is a full-screen dialog on phones: the banner would cover its input. It returns
+   when the chat closes, since no consent choice has been made yet. */
+.assistant-open .cookie-consent {
+  display: none;
+}
+
 .cookie-consent-title {
   color: #1d1c19 !important;
   font-family: "Manrope", ui-sans-serif, system-ui, sans-serif !important;
