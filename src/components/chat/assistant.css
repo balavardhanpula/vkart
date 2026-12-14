@@ -1,4 +1,6 @@
 .premium-assistant-panel {
+  /* clip, unlike hidden, can't be scrolled by focusing the input, which hid the header */
+  overflow: clip;
   height: min(780px, calc(100dvh - 40px));
   width: min(480px, 94vw);
   outline: none;

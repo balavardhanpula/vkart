@@ -9,17 +9,38 @@ export default function useChatDialog(open, close) {
     const previous = document.activeElement;
     const viewport = window.visualViewport;
     const mobile = () => window.innerWidth < 768;
+    // Let Chromium browsers (Chrome, Samsung Internet) shrink the page above the keyboard, so
+    // the panel's CSS (inset 0, 100dvh) fits without measuring. Only while the chat is open.
+    const meta = document.querySelector('meta[name="viewport"]');
+    const viewportContent = meta?.getAttribute("content");
+    if (meta && viewportContent && !/interactive-widget/.test(viewportContent))
+      meta.setAttribute("content", viewportContent + ", interactive-widget=resizes-content");
+    // Browsers that overlay the keyboard instead (iOS Safari) need the visible area measured.
+    // Measure again after the keyboard animation, because the final resize event is not
+    // always delivered, and fall back to the CSS size once the keyboard has gone.
     const resize = () => {
       if (!panel) return;
-      panel.style.height = mobile() ? (viewport?.height || window.innerHeight) + "px" : "";
-      panel.style.top = mobile() ? (viewport?.offsetTop || 0) + "px" : "";
+      const overlaid = mobile() && viewport && viewport.height < window.innerHeight - 1;
+      panel.style.height = overlaid ? viewport.height + "px" : "";
+      panel.style.top = overlaid ? viewport.offsetTop + "px" : "";
+      // Focusing the input can scroll the clipped panel and hide its header.
+      if (panel.scrollTop) panel.scrollTop = 0;
+    };
+    let timers = [];
+    const settle = () => {
+      resize();
+      timers.forEach(clearTimeout);
+      timers = [150, 400, 800].map((ms) => setTimeout(resize, ms));
     };
     resize();
     const old = document.body.style.overflow;
     document.body.style.overflow = "hidden";
-    viewport?.addEventListener("resize", resize);
+    viewport?.addEventListener("resize", settle);
     viewport?.addEventListener("scroll", resize);
-    window.addEventListener("resize", resize);
+    window.addEventListener("resize", settle);
+    panel?.addEventListener("focusin", settle);
+    panel?.addEventListener("focusout", settle);
+    panel?.addEventListener("scroll", resize);
     const keyboard = (e) => {
       if (e.key === "Escape") {
         e.preventDefault();
@@ -48,9 +69,14 @@ export default function useChatDialog(open, close) {
     return () => {
       window.removeEventListener("popstate", back);
       document.removeEventListener("keydown", keyboard);
-      window.removeEventListener("resize", resize);
-      viewport?.removeEventListener("resize", resize);
+      window.removeEventListener("resize", settle);
+      viewport?.removeEventListener("resize", settle);
       viewport?.removeEventListener("scroll", resize);
+      panel?.removeEventListener("focusin", settle);
+      panel?.removeEventListener("focusout", settle);
+      panel?.removeEventListener("scroll", resize);
+      timers.forEach(clearTimeout);
+      if (meta && viewportContent) meta.setAttribute("content", viewportContent);
       document.body.style.overflow = old;
       if (previous?.isConnected) previous.focus({ preventScroll: true });
       else

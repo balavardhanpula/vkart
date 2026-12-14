@@ -332,13 +332,13 @@ describe("AIChatAssistant Component", () => {
     });
     fireEvent.click(screen.getByRole("button", { name: /send message/i }));
 
-    expect(await screen.findByText(/our ai is searching/i)).toBeInTheDocument();
+    expect(await screen.findByText(/searching the catalog/i)).toBeInTheDocument();
 
     resolveRequest({
       data: { structured: { response: { summary: "done", points: [] } }, products: [] },
     });
     await waitFor(() => {
-      expect(screen.queryByText(/our ai is searching/i)).not.toBeInTheDocument();
+      expect(screen.queryByText(/searching the catalog/i)).not.toBeInTheDocument();
     });
   });
 
@@ -430,7 +430,7 @@ describe("AIChatAssistant Component", () => {
     });
   });
 
-  test("shows eligible matches while ranking and updates in place", async () => {
+  test("holds a placeholder while ranking and shows only the final answer", async () => {
     let finishRank;
     axios.post
       .mockResolvedValueOnce({
@@ -463,9 +463,11 @@ describe("AIChatAssistant Component", () => {
     });
     fireEvent.click(screen.getByRole("button", { name: /send message/i }));
 
-    // First-pass cards are immediately available.
-    expect(await screen.findByText(/our ai is picking the best matches/i)).toBeInTheDocument();
-    expect(screen.getByText("Phone A")).toBeInTheDocument();
+    // First-pass cards are not shown, so nothing reorders when the ranking arrives.
+    expect(await screen.findByText(/picking the best for you/i)).toBeInTheDocument();
+    expect(screen.getByText(/preparing your answer/i)).toBeInTheDocument();
+    expect(screen.queryByText("Phone A")).not.toBeInTheDocument();
+    expect(screen.queryByText("Here are the top matches.")).not.toBeInTheDocument();
     expect(axios.post).toHaveBeenCalledWith(
       "/api/ai/chat",
       expect.objectContaining({ twoPhase: true }),
@@ -498,10 +500,11 @@ describe("AIChatAssistant Component", () => {
     expect(await screen.findByText("Phone B has the bigger battery.")).toBeInTheDocument();
     expect(screen.getByText("Phone B")).toBeInTheDocument();
     expect(screen.queryByText("Phone A")).not.toBeInTheDocument();
-    expect(screen.queryByText(/our ai is picking/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/picking the best/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/preparing your answer/i)).not.toBeInTheDocument();
   });
 
-  test("keeps the checked SKU when streaming reorders cards", async () => {
+  test("renders cards once, in the streamed final order", async () => {
     const cards = ["A", "B"].map((sku) => ({
       _id: sku,
       sku,
@@ -525,7 +528,8 @@ describe("AIChatAssistant Component", () => {
       target: { value: "phone" },
     });
     fireEvent.click(screen.getByRole("button", { name: /send message/i }));
-    fireEvent.click(await screen.findByLabelText("Compare Phone A"));
+    await screen.findByText(/picking the best for you/i);
+    expect(screen.queryByLabelText("Compare Phone A")).not.toBeInTheDocument();
     complete({
       data:
         JSON.stringify({ type: "ranking" }) +
@@ -538,8 +542,10 @@ describe("AIChatAssistant Component", () => {
         "\n",
     });
     await screen.findByText("Ranked");
+    const titles = screen.getAllByText(/^Phone [AB]$/).map((el) => el.textContent);
+    expect(titles).toEqual(["Phone B", "Phone A"]);
+    fireEvent.click(screen.getByLabelText("Compare Phone A"));
     expect(screen.getByLabelText("Compare Phone A")).toBeChecked();
-    expect(screen.getByLabelText("Compare Phone B")).not.toBeChecked();
   });
   test.each(["failed", "empty", "interrupted"])(
     "discards initial results when final ranking is %s",
@@ -583,7 +589,7 @@ describe("AIChatAssistant Component", () => {
         await screen.findByText(mode !== "empty" ? /trouble connecting/i : "No eligible options")
       ).toBeInTheDocument();
       expect(screen.queryByText("Phone A")).not.toBeInTheDocument();
-      await waitFor(() => expect(screen.queryByText(/our ai is/i)).not.toBeInTheDocument());
+      await waitFor(() => expect(screen.queryByText(/picking the best/i)).not.toBeInTheDocument());
     }
   );
 
@@ -818,7 +824,7 @@ describe("AIChatAssistant Component", () => {
       );
     renderAssistant();
     ask("gaming phone");
-    await screen.findByText("Initial");
+    await screen.findByText(/picking the best for you/i);
     click("Stop generating");
     expect(axios.post.mock.calls[1][2].signal.aborted).toBe(true);
     await act(async () =>
